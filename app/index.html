@@ -569,6 +569,12 @@ table.ledger tfoot td{border-top:1.5px solid var(--ink); font-weight:700}
 .pl-pop{max-height:calc(100vh - 24px); overflow:auto}
 .pl-pop.sheetish{left:16px!important; right:16px; width:auto; bottom:calc(16px + env(safe-area-inset-bottom,0px)); top:auto!important}
 .pl-pop #askDays button[aria-pressed="true"]::before{content:"✓ "}
+.askpick{display:grid; gap:6px; margin-bottom:12px; padding-top:10px; border-top:1px dashed var(--line)}
+.askpick .lbl{font-weight:600; font-size:12px}
+.askpick .row{display:flex; gap:6px; flex-wrap:wrap}
+.askpick input{flex:1 1 140px; min-width:132px; font:inherit; font-size:13px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--chip); color:var(--chrome-ink)}
+.askpick #askTime{flex:1 1 100px; min-width:104px}
+.askpick .go{flex:none}
 .pl-pop .quick button.on{border-color:var(--chrome-ink); background:var(--chrome)}
 .pl-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px}
 .pl-grid label{display:grid; gap:4px; font-weight:600; font-size:12px}
@@ -1921,6 +1927,8 @@ function openPlan(id,step){
     pop.innerHTML=`<h3>Invite your partner or a friend ♥</h3><p class="what">${esc(x.t)}</p>
       <p class="tip" style="margin:0 0 10px">Send the idea now and choose the day together. Suggest a few days if you like.</p>
       <div class="quick" id="askDays">${days.map(d=>`<button type="button" data-sd="${iso(d)}" aria-pressed="false">${fmtShort(iso(d))}</button>`).join("")}</div>
+      <div class="askpick"><span class="lbl">Or pick a specific date</span>
+        <div class="row"><input type="date" id="askDate" min="${iso(today)}" aria-label="Specific date"><input type="time" id="askTime" aria-label="Time (optional)"><button type="button" class="go" id="askAdd">+ Add</button></div></div>
       <div class="pl-grid"><label>Their name <span class="opt">optional</span><input id="plName" value="${esc(P.name||"")}" placeholder="Sam" autocomplete="off"></label><label>Their email <span class="opt">optional</span><input type="email" id="plEmail" value="${esc(P.email||"")}" placeholder="sam@example.com" autocomplete="off"></label></div>
       <div class="inv"><button data-inv="askmsg"><b>Send a message</b><span>Text it, WhatsApp it, or copy it</span></button><button data-inv="askemail"><b>Email the idea</b><span>Opens your email app</span></button></div>
       <div class="pl-actions"><button class="ghostb" id="plCancel">Done</button></div>`;
@@ -1949,17 +1957,23 @@ function openPlan(id,step){
     if(e.target.closest("#plSave")){ const d=$("#plDate").value; if(!d){ toast("Pick a date first"); $("#plDate").focus(); return } if(!guard()) return closePlan();
       const first=x.status!=="planned"; delete x.asked; x.when=d; x.time=$("#plTime").value||""; x.status="planned"; syncDateEvent(x); ui.dpick=null; ui.dfilter="planned"; save(); render();
       toast((first?"Planned for ":"Moved to ")+fmtShort(x.when)+(x.time?" at "+fmtClock(x.time):"")+". It's on your log too."); openPlan(id,"invite"); return }
+    if(e.target.closest("#askAdd")){ const d=$("#askDate").value, tm=$("#askTime").value; if(!d){ toast("Choose a date first"); $("#askDate").focus(); return }
+      const box=$("#askDays"); let b=[...box.querySelectorAll("[data-sd]")].find(v=>v.dataset.sd===d&&(v.dataset.st||"")===tm);
+      if(!b){ b=document.createElement("button"); b.type="button"; b.dataset.sd=d; if(tm) b.dataset.st=tm; b.textContent=fmtShort(d)+(tm?" · "+fmtClock(tm):""); box.appendChild(b) }
+      b.setAttribute("aria-pressed","true"); b.classList.add("on"); $("#askDate").value=""; $("#askTime").value=""; toast("Added "+b.textContent); return }
     const sd=e.target.closest("[data-sd]"); if(sd){ const on=sd.getAttribute("aria-pressed")!=="true"; sd.setAttribute("aria-pressed",String(on)); sd.classList.toggle("on",on); return }
     const iv=e.target.closest("[data-inv]"); if(iv&&(iv.dataset.inv==="gcal"||iv.dataset.inv==="ics")&&!state.creator){ toast(premiumMsg("Sending calendar invites")); return }
     if(iv){ const name=$("#plName").value.trim(), email=$("#plEmail").value.trim();
       state.partner={name,email};
-      if(iv.dataset.inv.startsWith("ask")){ const picks=[...pop.querySelectorAll('[data-sd][aria-pressed="true"]')].map(b=>b.dataset.sd); sendAsk(x, iv.dataset.inv, name, email, picks); x.asked=name||"them"; }
+      if(iv.dataset.inv.startsWith("ask")){ let picks=[...pop.querySelectorAll('[data-sd][aria-pressed="true"]')].map(b=>({d:b.dataset.sd,t:b.dataset.st||""}));
+        const pd=$("#askDate").value; if(pd&&!picks.some(v=>v.d===pd&&v.t===($("#askTime").value||""))) picks.push({d:pd,t:$("#askTime").value||""});
+        picks.sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t)); sendAsk(x, iv.dataset.inv, name, email, picks); x.asked=name||"them"; }
       else { sendInvite(x, iv.dataset.inv, name, email); x.invited=true }
       save(); render(); }
   });
   (pop.querySelector("#plDate")||pop.querySelector("[data-inv]")).focus();
 }
-function askText(x,name,days){ const list=days.map(fmtShort); const when=list.length?("I'm free "+(list.length===1?list[0]:list.slice(0,-1).join(", ")+" or "+list[list.length-1])+". Which works for you?"):"When works for you?";
+function askText(x,name,days){ const list=days.map(v=>typeof v==="string"?fmtShort(v):fmtShort(v.d)+(v.t?" at "+fmtClock(v.t):"")); const when=list.length?("I'm free "+(list.length===1?list[0]:list.slice(0,-1).join(", ")+" or "+list[list.length-1])+". Which works for you?"):"When works for you?";
   return (name?name+", ":"")+"want to do this together sometime? ♥\n"+x.t+"\n"+when+"\n\nFrom my Petal & Page date jar" }
 async function sendAsk(x,how,name,email,days){ const text=askText(x,name,days);
   if(how==="askemail"){ location.href="mailto:"+encodeURIComponent(email)+"?subject="+encodeURIComponent("Date idea? ♥ "+x.t)+"&body="+encodeURIComponent(text); return }
