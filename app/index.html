@@ -469,6 +469,7 @@ table.ledger tfoot td{border-top:1.5px solid var(--ink); font-weight:700}
 .extype{font-family:var(--ui); font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; background:var(--cc); color:#26241F; border:1px solid var(--ink); border-radius:999px; padding:1px 8px}
 .exlast{margin:2px 0}
 .exlogbtn{justify-self:start; margin-top:2px}
+.exlastnote{margin:0 0 2px; font-size:.85em; color:var(--muted); font-style:italic; overflow-wrap:anywhere}
 .exfav{position:absolute; top:12px; right:14px; z-index:1; border:0; background:transparent; font-size:1.15em; color:#C0584C; cursor:pointer; line-height:1}
 .excard.open .exstage{max-width:260px}
 .exform{display:grid; gap:8px; margin-top:6px; border-top:1.5px dashed var(--rule); padding-top:8px}
@@ -480,6 +481,12 @@ table.ledger tfoot td{border-top:1.5px solid var(--ink); font-weight:700}
 .exhist{display:grid; gap:2px; font-family:var(--ui); font-size:12.5px}
 .exhist>div{display:flex; align-items:center; gap:10px; border-bottom:1px dotted var(--rule)}
 .exhist>div span:first-child{color:var(--muted); min-width:84px}
+.exhist>div{flex-wrap:wrap}
+.exnote{flex-basis:100%; margin:0 0 4px; padding-left:94px; color:var(--ink); font-family:var(--hand); font-size:1.05em; line-height:1.25; white-space:pre-wrap; overflow-wrap:anywhere}
+@media (max-width:560px){ .exnote{padding-left:0} }
+.exnote-in{display:grid; gap:3px; font-family:var(--ui); font-size:11px; font-weight:600; color:var(--muted)}
+.exnote-in .opt{font-weight:400}
+.exnote-in textarea{font:inherit; font-family:var(--hand); font-size:15px; font-weight:400; color:var(--ink); background:var(--paper); border:1.3px solid var(--ink); border-radius:6px; padding:4px 6px; resize:vertical; min-height:2.6em}
 .exhist .x-btn{margin-left:auto; width:22px; height:22px; font-size:15px}
 .exadd{display:grid; gap:10px; align-content:start; border-style:dashed}
 .exadd .row{display:flex; flex-wrap:wrap; gap:6px}
@@ -1806,15 +1813,16 @@ function renderExercise(){
         <div class="exgrid"><label>Date<input type="date" id="exD" value="${iso(now)}"></label>
         ${e.k==="time"?`<label>Minutes<input id="exMin" inputmode="decimal" placeholder="10"></label><label>Rounds <span class="opt">optional</span><input id="exS" inputmode="numeric" placeholder="—"></label>`
           :`<label>Sets<input id="exS" inputmode="numeric" placeholder="3"></label><label>Reps<input id="exR" inputmode="numeric" placeholder="10"></label><label>Weight (${state.exUnit||"lb"}) <span class="opt">optional</span><input id="exW" inputmode="decimal" placeholder="—"></label>`}</div>
+        <label class="exnote-in">Notes <span class="opt">optional</span><textarea id="exN" rows="2" placeholder="How did it feel? Form cues, pain, PRs…"></textarea></label>
         <div class="row-actions"><button class="pen-btn solid" data-act="exsave" data-id="${e.id}">Save</button><button class="pen-btn" data-act="exlog" data-id="${e.id}">Close</button>${e.custom?`<button class="linkish" data-act="exdelc" data-id="${e.id}" style="margin-left:auto">Remove move</button>`:""}</div>
-        ${logs.length?`<div class="exhist"><b>History</b>${logs.slice(0,6).map(x=>`<div><span>${fmtShort(x.d)}</span><span>${esc(exLine(e,x))}</span><button class="x-btn" data-act="exdellog" data-id="${e.id}" data-d="${x.d}" data-ts="${x.ts}" aria-label="Remove entry">×</button></div>`).join("")}</div>`:""}
+        ${logs.length?`<div class="exhist"><b>History</b>${logs.slice(0,6).map(x=>`<div><span>${fmtShort(x.d)}</span><span>${esc(exLine(e,x))}</span><button class="x-btn" data-act="exdellog" data-id="${e.id}" data-d="${x.d}" data-ts="${x.ts}" aria-label="Remove entry">×</button>${x.note?`<p class="exnote">${esc(x.note)}</p>`:""}</div>`).join("")}</div>`:""}
       </div>` : "";
     return blk("exercise",e.id,isOpen?2:1,`<article class="excard${isOpen?" open":""}" style="--cc:${T.c}">
       <button class="exfav${fav.has(e.id)?" on":""}" data-act="exfav" data-id="${e.id}" aria-pressed="${fav.has(e.id)}" aria-label="Favourite">${fav.has(e.id)?"♥":"♡"}</button>
       <div class="exstage">${exFigure(e)}</div>
       <h3>${esc(e.n)}</h3>
       <div class="extags"><span class="extype">${T.n}</span><span class="ui-note">${e.m.map(esc).join(" · ")}</span></div>
-      <p class="exlast ui-note">${last?"Last: "+fmtShort(last.d)+" · "+esc(exLine(e,last)):"Not logged yet"}</p>
+      <p class="exlast ui-note">${last?"Last: "+fmtShort(last.d)+" · "+esc(exLine(e,last)):"Not logged yet"}</p>${!isOpen&&last&&last.note?`<p class="exlastnote">“${esc(last.note.length>70?last.note.slice(0,68)+"…":last.note)}”</p>`:""}
       ${isOpen?form:`<button class="pen-btn exlogbtn" data-act="exlog" data-id="${e.id}">+ Log</button>`}
     </article>`) };
   const add=blk("exercise","add",2,`<form class="wbox exadd" id="addMove"><header><span class="wdname">Add your own move</span></header>
@@ -2215,6 +2223,7 @@ paper.addEventListener("click",e=>{
   if(act==="exsave"){ const e=exAll().find(x=>x.id===d.id); if(!e) return; const num=id=>{ const v=$(id); return v&&v.value.trim()?parseFloat(v.value):0 };
     const x={d:($("#exD")&&$("#exD").value)||iso(now), ts:Date.now()}; if(e.k==="time"){ x.min=num("#exMin"); x.s=num("#exS"); if(!x.min){ toast("Add the minutes first"); return } }
     else { x.s=num("#exS"); x.r=num("#exR"); x.wt=num("#exW"); if(!x.s||!x.r){ toast("Add sets and reps first"); return } }
+    const nt=$("#exN")&&$("#exN").value.trim(); if(nt) x.note=nt;
     state.exlog=state.exlog||{}; (state.exlog[e.id]=state.exlog[e.id]||[]).push(x); save(); render(); toast("Logged "+e.n+": "+exLine(e,x)); return }
   if(act==="exdellog"){ const arr=(state.exlog||{})[d.id]||[]; const i=arr.findIndex(x=>String(x.ts)===d.ts&&x.d===d.d); if(i>-1){ arr.splice(i,1); save(); render() } return }
   if(act==="exdelc"){ const snap=JSON.stringify(state); state.exCustom=(state.exCustom||[]).filter(c=>c.id!==d.id); ui.exOpen=null; save(); render(); undoToast("Move removed.",snap); return }
